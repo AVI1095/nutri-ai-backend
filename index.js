@@ -113,11 +113,10 @@ const bodyParser = require("body-parser");
 
 const app = express();
 
-// ✅ Middleware
 app.use(cors());
 app.use(bodyParser.json());
 
-// 🧠 Memory store (per session)
+// 🧠 Memory store
 let userProfile = {};
 
 // 🍽️ Meal database
@@ -146,22 +145,23 @@ const meals = {
   }
 };
 
-// 🚀 MAIN CHAT WEBHOOK (NO INTENT SYSTEM)
+// 🚀 WEBHOOK
 app.post("/webhook", (req, res) => {
   try {
     const body = req.body || {};
 
-    // 💬 Direct user input from frontend
-    const userInput =
+    const input =
       body?.queryResult?.queryText ||
       body?.message ||
       "";
 
-    const sessionId = body?.session || "default_session";
+    const sessionId = body?.session || "default";
 
-    console.log("User Input:", userInput);
+    console.log("User Input:", input);
 
-    // 🧠 Init session memory
+    const text = input.toLowerCase().trim();
+
+    // 🧠 Init session
     if (!userProfile[sessionId]) {
       userProfile[sessionId] = {
         goal: "muscle gain",
@@ -171,22 +171,46 @@ app.post("/webhook", (req, res) => {
 
     const profile = userProfile[sessionId];
 
-    const input = userInput.toLowerCase();
+    // ❌ VALID INPUT CHECK (IMPORTANT)
+    const isValidInput =
+      text.includes("weight") ||
+      text.includes("muscle") ||
+      text.includes("veg") ||
+      text.includes("non") ||
+      text.includes("week") ||
+      text.includes("plan") ||
+      text.includes("meal") ||
+      text.includes("food") ||
+      text.includes("diet");
+
+    if (!isValidInput) {
+      return res.json({
+        fulfillmentText: `
+🤔 I didn't understand that.
+
+Try:
+• "weight loss veg"
+• "muscle gain veg"
+• "weekly plan"
+`
+      });
+    }
 
     // 🎯 Detect goal
-    if (input.includes("weight loss")) profile.goal = "weight loss";
-    if (input.includes("muscle")) profile.goal = "muscle gain";
+    if (text.includes("weight loss")) profile.goal = "weight loss";
+    if (text.includes("muscle")) profile.goal = "muscle gain";
 
     // 🥗 Detect diet
-    if (input.includes("non veg") || input.includes("chicken")) {
+    if (text.includes("non") || text.includes("chicken") || text.includes("egg")) {
       profile.diet = "non-veg";
     }
-    if (input.includes("veg")) {
+
+    if (text.includes("veg")) {
       profile.diet = "veg";
     }
 
-    // 📅 Weekly plan request
-    if (input.includes("week") || input.includes("weekly")) {
+    // 📅 Weekly plan
+    if (text.includes("week") || text.includes("plan")) {
       return res.json({
         fulfillmentText: `
 📅 Weekly Diet Plan (${profile.goal} - ${profile.diet})
@@ -199,12 +223,12 @@ app.post("/webhook", (req, res) => {
 🍽️ Saturday: Chilla  
 🍽️ Sunday: Light Meal  
 
-👉 Want a specific meal plan?
+👉 Want a custom meal?
 `
       });
     }
 
-    // 🍽️ Default meal selection
+    // 🍽️ Meal recommendation
     const goalMeals = meals[profile.goal];
     const options = goalMeals[profile.diet];
 
@@ -227,12 +251,12 @@ app.post("/webhook", (req, res) => {
     console.error("Backend Error:", error);
 
     return res.status(200).json({
-      fulfillmentText: "⚠️ Something went wrong, but server is running."
+      fulfillmentText: "⚠️ Server error handled safely."
     });
   }
 });
 
-// 🚀 SERVER START
+// 🚀 START SERVER
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
